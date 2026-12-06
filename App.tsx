@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { APIProvider } from '@vis.gl/react-google-maps';
 import { RegistrationQRModal } from './src/components/RegistrationQRModal';
 import { IntroScreen } from './src/components/IntroScreen';
 import { CaishenWaveBackground, PhaseIllustration } from './src/components/PhaseIllustrations';
@@ -12,16 +13,18 @@ import {
 import { SuccessScreen } from './src/components/SuccessScreen';
 import {
   createInitialFormData,
+  getPhasesForPersonType,
   GOOGLE_SCRIPT_URL,
   KYC_EXTERNAL_URL,
   LOGO_URL,
-  PHASES,
+  PersonType,
   PhaseId,
   REGISTRATION_URL,
   RegistrationFormData
 } from './src/types/registration';
 
 const DRAFT_STORAGE_KEY = 'caishen_onboarding_draft_v2027';
+const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || '';
 
 interface StoredDraft {
   formData: RegistrationFormData;
@@ -42,8 +45,16 @@ const App: React.FC = () => {
   const [transitionDirection, setTransitionDirection] = useState<'forward' | 'backward'>('forward');
   const [pushAlert, setPushAlert] = useState<{ id: number; title: string; message: string } | null>(null);
   const [savedDraft, setSavedDraft] = useState<StoredDraft | null>(null);
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
 
   const [formData, setFormData] = useState<RegistrationFormData>(() => createInitialFormData());
+
+  // Listen for Google Maps quota/auth failure events at top-level context
+  useEffect(() => {
+    const handleQuotaExceeded = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
+  }, []);
 
   // Fetch client IP silently for audit payload
   useEffect(() => {
@@ -55,14 +66,20 @@ const App: React.FC = () => {
       .catch(() => setIp('0.0.0.0'));
   }, []);
 
-  // Load saved local draft if present
+  // Load saved local draft if present (backward-compatible with older drafts)
   useEffect(() => {
     try {
       const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as StoredDraft;
         if (parsed?.formData?.codigo_registro) {
-          setSavedDraft(parsed);
+          setSavedDraft({
+            currentPhase: parsed.currentPhase || 1,
+            formData: {
+              ...createInitialFormData(),
+              ...parsed.formData
+            }
+          });
         }
       }
     } catch {
@@ -90,15 +107,18 @@ const App: React.FC = () => {
     return () => clearTimeout(timer);
   }, [pushAlert]);
 
-  const handleFieldChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value, type } = e.target;
-    if (type === 'checkbox') {
-      const checked = (e.target as HTMLInputElement).checked;
-      setFormData((prev) => ({ ...prev, [name]: checked }));
-    } else {
-      setFormData((prev) => ({ ...prev, [name]: value }));
-    }
-  }, []);
+  const handleFieldChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+      const { name, value, type } = e.target;
+      if (type === 'checkbox') {
+        const checked = (e.target as HTMLInputElement).checked;
+        setFormData((prev) => ({ ...prev, [name]: checked }));
+      } else {
+        setFormData((prev) => ({ ...prev, [name]: value }));
+      }
+    },
+    []
+  );
 
   const handleSelectValue = useCallback((name: keyof RegistrationFormData, value: string) => {
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -108,42 +128,129 @@ const App: React.FC = () => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   }, []);
 
+  const handleSelectMapPlace = useCallback(
+    (selection: { address?: string; city?: string; country?: string; lat: number; lng: number }) => {
+      setFormData((prev) => ({
+        ...prev,
+        direccion: selection.address || prev.direccion,
+        ciudad: selection.city || prev.ciudad,
+        pais: selection.country || prev.pais,
+        ubicacion_lat: selection.lat.toFixed(6),
+        ubicacion_lng: selection.lng.toFixed(6)
+      }));
+    },
+    []
+  );
+
+  const handleUpdateCoordinates = useCallback((lat: string, lng: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      ubicacion_lat: lat,
+      ubicacion_lng: lng
+    }));
+  }, []);
+
+  const handleChangePersonType = useCallback((tipo: PersonType) => {
+    setShowPhaseErrors(false);
+    setPushAlert(null);
+    setFormData((prev) => {
+      if (prev.tipo_persona === tipo) return prev;
+      return {
+        ...prev,
+        tipo_persona: tipo,
+        actividad_economica: '',
+        nivel_ingresos: '',
+        origen_fondos: ''
+      };
+    });
+  }, []);
+
   const isPhaseValid = useCallback(
     (phase: PhaseId): boolean => {
       switch (phase) {
         case 1:
-          return Boolean(formData.codigo_registro && formData.fecha_registro);
-        case 2:
+          return Boolean(formData.codigo_registro && formData.fecha_registro && formData.tipo_persona);
+        case 2: {
+          const contactValid =
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) &&
+            formData.telefono.trim().length >= 7 &&
+            formData.direccion.trim().length >= 5 &&
+            formData.ciudad.trim().length >= 2 &&
+            formData.pais.trim().length >= 2;
+
+          if (formData.tipo_persona === 'Persona Jurídica') {
+            const externoUboValid =
+              !formData.beneficiario_no_en_composicion ||
+              formData.beneficiario_externo_detalle.trim().length >= 5;
+
+            return (
+              contactValid &&
+              formData.razon_social.trim().length >= 3 &&
+              Boolean(formData.tipo_sociedad) &&
+              Boolean(formData.tipo_documento_empresa) &&
+              formData.nit.trim().length >= 5 &&
+              formData.rut.trim().length >= 5 &&
+              Boolean(formData.fecha_constitucion) &&
+              formData.pais_constitucion.trim().length >= 2 &&
+              formData.sector_empresa.trim().length >= 3 &&
+              formData.rep_legal_nombre.trim().length >= 4 &&
+              formData.rep_legal_cargo.trim().length >= 3 &&
+              Boolean(formData.rep_legal_tipo_doc) &&
+              formData.rep_legal_num_doc.trim().length >= 5 &&
+              Boolean(formData.rep_legal_fecha_expedicion) &&
+              formData.rep_legal_nacionalidad.trim().length >= 3 &&
+              /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.rep_legal_email.trim()) &&
+              formData.rep_legal_telefono.trim().length >= 7 &&
+              formData.beneficiarios_finales.trim().length >= 5 &&
+              externoUboValid
+            );
+          }
+
           return (
+            contactValid &&
             formData.nombre_completo.trim().length >= 4 &&
             Boolean(formData.tipo_documento) &&
             formData.numero_documento.trim().length >= 5 &&
             Boolean(formData.fecha_expedicion) &&
             Boolean(formData.fecha_nacimiento) &&
-            formData.nacionalidad.trim().length >= 3 &&
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) &&
-            formData.telefono.trim().length >= 7 &&
-            formData.direccion.trim().length >= 5 &&
-            formData.ciudad.trim().length >= 2 &&
-            formData.pais.trim().length >= 2
+            formData.nacionalidad.trim().length >= 3
           );
-        case 3:
-          return (
+        }
+        case 3: {
+          const baseProfileValid =
             Boolean(formData.actividad_economica) &&
             Boolean(formData.nivel_ingresos) &&
             Boolean(formData.origen_fondos) &&
             Boolean(formData.experiencia_inversion) &&
             Boolean(formData.tolerancia_riesgo) &&
             Boolean(formData.horizonte_inversion) &&
-            Boolean(formData.objetivo_inversion)
-          );
-        case 4:
+            Boolean(formData.objetivo_inversion);
+
+          if (formData.tipo_persona === 'Persona Jurídica') {
+            return (
+              baseProfileValid &&
+              formData.descripcion_negocio.trim().length >= 5 &&
+              formData.paises_operacion.trim().length >= 2
+            );
+          }
+
+          return baseProfileValid;
+        }
+        case 4: {
+          const pepValid =
+            formData.es_pep === 'No' ||
+            (formData.es_pep === 'Sí' && formData.pep_detalle.trim().length >= 5);
+
           return (
+            pepValid &&
             formData.autoriza_tratamiento_datos &&
             formData.declara_origen_licito &&
             formData.declara_informacion_veraz &&
+            formData.acepta_terminos_condiciones &&
+            formData.compromiso_actualizacion &&
             formData.autoriza_kyc_biometria
           );
+        }
         case 5:
           return formData.firmante_nombre.trim().length >= 4 && hasSigned;
         default:
@@ -319,8 +426,17 @@ const App: React.FC = () => {
     setLoading(true);
     setError(null);
 
+    const isJuridica = formData.tipo_persona === 'Persona Jurídica';
     const payload = {
       ...formData,
+      nombre_completo: isJuridica
+        ? `${formData.razon_social} (Rep. Legal: ${formData.rep_legal_nombre})`
+        : formData.nombre_completo,
+      tipo_documento: isJuridica ? formData.tipo_documento_empresa || 'NIT' : formData.tipo_documento,
+      numero_documento: isJuridica ? formData.nit : formData.numero_documento,
+      fecha_expedicion: isJuridica ? formData.rep_legal_fecha_expedicion : formData.fecha_expedicion,
+      fecha_nacimiento: isJuridica ? formData.fecha_constitucion : formData.fecha_nacimiento,
+      nacionalidad: isJuridica ? formData.pais_constitucion : formData.nacionalidad,
       ip_registro: ip,
       timestamp: new Date().toLocaleString('es-CO')
     };
@@ -350,8 +466,42 @@ const App: React.FC = () => {
     }
   };
 
-  if (showIntro) {
+  const quotaBanner = mapsQuotaExceeded ? (
+    <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+      <span>
+        Google Maps Platform quota reached. If you are the app owner, visit{' '}
+        <a
+          href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline font-semibold text-amber-950 hover:text-amber-800"
+        >
+          maps developer site
+        </a>{' '}
+        for instructions to update your account.
+      </span>
+    </div>
+  ) : null;
+
+  const renderWithProviders = (content: React.ReactNode) => {
+    const body = (
+      <>
+        {quotaBanner}
+        {content}
+      </>
+    );
+
+    if (!MAPS_API_KEY) return body;
+
     return (
+      <APIProvider apiKey={MAPS_API_KEY} libraries={['places', 'marker']} language="es" region="CO">
+        {body}
+      </APIProvider>
+    );
+  };
+
+  if (showIntro) {
+    return renderWithProviders(
       <>
         <IntroScreen
           onStart={handleStartNew}
@@ -382,11 +532,15 @@ const App: React.FC = () => {
   }
 
   if (submitted) {
-    return (
+    return renderWithProviders(
       <>
         <SuccessScreen
           codigoRegistro={formData.codigo_registro}
-          nombreCompleto={formData.nombre_completo}
+          nombreCompleto={
+            formData.tipo_persona === 'Persona Jurídica'
+              ? formData.razon_social
+              : formData.nombre_completo
+          }
           onOpenQR={() => setShowQRModal(true)}
           onReset={handleResetApp}
         />
@@ -403,11 +557,12 @@ const App: React.FC = () => {
     );
   }
 
-  const activePhaseMeta = PHASES[currentPhase - 1];
-  const prevPhaseMeta = currentPhase > 1 ? PHASES[currentPhase - 2] : null;
-  const nextPhaseMeta = currentPhase < 5 ? PHASES[currentPhase] : null;
+  const phases = getPhasesForPersonType(formData.tipo_persona);
+  const activePhaseMeta = phases[currentPhase - 1];
+  const prevPhaseMeta = currentPhase > 1 ? phases[currentPhase - 2] : null;
+  const nextPhaseMeta = currentPhase < 5 ? phases[currentPhase] : null;
 
-  return (
+  return renderWithProviders(
     <div className="min-h-screen w-full bg-[#f8fafc] flex flex-col relative overflow-x-hidden">
       {/* Flowing Wave Background matching Caishen Web */}
       <CaishenWaveBackground />
@@ -425,7 +580,7 @@ const App: React.FC = () => {
 
         <div className="flex items-center">
           <span className="text-xs sm:text-sm font-semibold text-slate-500">
-            Paso <span className="font-mono font-bold text-[#1d1c2d]">{currentPhase}</span> de {PHASES.length}
+            Paso <span className="font-mono font-bold text-[#1d1c2d]">{currentPhase}</span> de {phases.length}
           </span>
         </div>
       </header>
@@ -490,6 +645,7 @@ const App: React.FC = () => {
                     formData={formData}
                     onFieldChange={handleFieldChange}
                     onSelectValue={handleSelectValue}
+                    onChangePersonType={handleChangePersonType}
                   />
                 )}
 
@@ -497,8 +653,13 @@ const App: React.FC = () => {
                   <Phase2Identity
                     formData={formData}
                     showErrors={showPhaseErrors}
+                    hasMapsApiKey={Boolean(MAPS_API_KEY)}
                     onFieldChange={handleFieldChange}
                     onSelectValue={handleSelectValue}
+                    onToggleValue={handleToggleValue}
+                    onChangePersonType={handleChangePersonType}
+                    onSelectMapPlace={handleSelectMapPlace}
+                    onUpdateCoordinates={handleUpdateCoordinates}
                   />
                 )}
 
@@ -506,6 +667,7 @@ const App: React.FC = () => {
                   <Phase3Profile
                     formData={formData}
                     showErrors={showPhaseErrors}
+                    onFieldChange={handleFieldChange}
                     onSelectValue={handleSelectValue}
                   />
                 )}
@@ -514,6 +676,8 @@ const App: React.FC = () => {
                   <Phase4Compliance
                     formData={formData}
                     showErrors={showPhaseErrors}
+                    onFieldChange={handleFieldChange}
+                    onSelectValue={handleSelectValue}
                     onToggle={handleToggleValue}
                   />
                 )}
@@ -546,7 +710,7 @@ const App: React.FC = () => {
             <div className="px-4 sm:px-8 md:px-12 pb-6 sm:pb-8 pt-3 sm:pt-4 flex flex-col items-center gap-4 sm:gap-6">
               {/* Pagination Dots inspired by Onboarding Cards */}
               <div className="flex items-center justify-center gap-2" role="tablist" aria-label="Progreso de fases">
-                {PHASES.map((phase) => {
+                {phases.map((phase) => {
                   const isCurrent = phase.id === currentPhase;
                   const reachable = canReachPhase(phase.id);
                   return (
