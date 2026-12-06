@@ -30,16 +30,16 @@ export const QRCodeCard: React.FC<QRCodeCardProps> = ({
   };
 
   return (
-    <div className="bg-slate-50/90 rounded-[2rem] p-5 md:p-6 border border-slate-200/80 shadow-inner flex flex-col items-center text-center">
-      <div className="inline-flex items-center space-x-1.5 bg-[#1d1c2d] text-[#ceff04] text-[8px] font-black uppercase tracking-[0.2em] px-3 py-1 rounded-full mb-4 shadow-sm">
+    <div className="bg-slate-50/90 rounded-2xl sm:rounded-[2rem] p-4 sm:p-5 md:p-6 border border-slate-200/80 shadow-inner flex flex-col items-center text-center">
+      <div className="inline-flex items-center space-x-1.5 bg-[#1d1c2d] text-[#ceff04] text-[8px] font-black uppercase tracking-[0.2em] px-3 py-1 rounded-full mb-3 sm:mb-4 shadow-sm">
         <i className="fas fa-qrcode text-[9px]"></i>
         <span>{badgeLabel}</span>
       </div>
 
-      <div className="p-3.5 bg-white rounded-2xl border-2 border-slate-100 shadow-md mb-3 hover:scale-105 transition-transform duration-300">
+      <div className="p-3 sm:p-3.5 bg-white rounded-2xl border-2 border-slate-100 shadow-md mb-3 hover:scale-105 transition-transform duration-300">
         <QRCodeSVG
           value={url}
-          size={140}
+          size={132}
           level="H"
           includeMargin={false}
           fgColor="#1d1c2d"

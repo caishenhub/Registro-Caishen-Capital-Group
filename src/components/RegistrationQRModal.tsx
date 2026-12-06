@@ -119,7 +119,7 @@ export const RegistrationQRModal: React.FC<RegistrationQRModalProps> = ({
     >
       <div
         id="qr-modal-container"
-        className="max-w-[480px] w-full bg-white rounded-[2.5rem] shadow-[0_30px_90px_-15px_rgba(0,0,0,0.3)] border border-slate-100 overflow-hidden relative"
+        className="max-w-[480px] w-full max-h-[92vh] overflow-y-auto bg-white rounded-3xl sm:rounded-[2.5rem] shadow-[0_30px_90px_-15px_rgba(0,0,0,0.3)] border border-slate-100 relative"
       >
         {/* Header decoration */}
         <div className="bg-[#1d1c2d] px-6 py-5 text-white flex items-center justify-between">
@@ -174,7 +174,7 @@ export const RegistrationQRModal: React.FC<RegistrationQRModalProps> = ({
           {/* QR Code Container with Frame */}
           <div className="relative p-5 bg-white rounded-3xl border-2 border-slate-100 shadow-xl mb-4 group">
             <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#1d1c2d] text-[#ceff04] text-[8px] font-black uppercase tracking-[0.25em] px-3 py-1 rounded-full shadow-sm">
-              {selectedTarget === 'compliance' ? 'PORTAL BIOMÉTRICO' : 'ONBOARDING 2026'}
+              {selectedTarget === 'compliance' ? 'PORTAL BIOMÉTRICO' : 'ONBOARDING DIGITAL'}
             </div>
 
             {/* Hidden canvas used for high-res PNG export */}

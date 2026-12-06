@@ -1,360 +1,320 @@
-
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { RegistrationQRModal } from './src/components/RegistrationQRModal';
-import { QRCodeCard } from './src/components/QRCodeCard';
+import { IntroScreen } from './src/components/IntroScreen';
+import { CaishenWaveBackground, PhaseIllustration } from './src/components/PhaseIllustrations';
+import {
+  Phase1Audit,
+  Phase2Identity,
+  Phase3Profile,
+  Phase4Compliance,
+  Phase5Signature
+} from './src/components/Phases';
+import { SuccessScreen } from './src/components/SuccessScreen';
+import {
+  createInitialFormData,
+  GOOGLE_SCRIPT_URL,
+  KYC_EXTERNAL_URL,
+  LOGO_URL,
+  PHASES,
+  PhaseId,
+  REGISTRATION_URL,
+  RegistrationFormData
+} from './src/types/registration';
 
-/**
- * CAISHEN CAPITAL GROUP - ONBOARDING INSTITUCIONAL v5.0
- * Fix: Reajuste de dimensiones de la pantalla de inicio (intro) para evitar cortes de texto.
- * Optimización de responsividad para pantallas pequeñas y medianas.
- * Módulo de Código QR integrado para registro y validación biométrica.
- */
+const DRAFT_STORAGE_KEY = 'caishen_onboarding_draft_v2027';
 
-const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyFP3dmWdL40bNa8LKX1jBC4oQXEwidBMCXQDRiD0Ul0exMiul_Ppf2dt-RArS4BaIWQw/exec';
-const LOGO_URL = 'https://i.ibb.co/zT3RhhT9/CAISHEN-NO-FONDO-AZUL-1.png';
-const KYC_EXTERNAL_URL = 'https://compliance.caishencapitalgroup.com/';
-
-const generateUniqueCode = () => {
-  const prefix = 'CCG';
-  const year = new Date().getFullYear();
-  const random = Math.floor(1000 + Math.random() * 9000);
-  return `${prefix}-${year}-${random}`;
-};
-
-const SectionHeader: React.FC<{ number: string; title: string }> = ({ number, title }) => (
-  <div className="flex items-center space-x-3 mb-6 mt-12">
-    <div className="flex items-center justify-center w-6 h-6 rounded-full bg-slate-900 text-white font-bold text-[10px] shrink-0">
-      {number}
-    </div>
-    <h2 className="text-[12px] font-extrabold uppercase tracking-widest text-slate-800">{title}</h2>
-    <div className="flex-grow h-[1px] bg-slate-200 ml-4"></div>
-  </div>
-);
-
-const InputField: React.FC<{
-  label: string;
-  name: string;
-  placeholder?: string;
-  type?: string;
-  required?: boolean;
-  options?: string[];
-  value: string;
-  onChange?: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => void;
-  readOnly?: boolean;
-  highlight?: boolean;
-}> = ({ label, name, placeholder, type = "text", required = true, options, value, onChange, readOnly = false, highlight = false }) => {
-  return (
-    <div className="flex flex-col space-y-1.5 w-full">
-      <label className="text-[9px] font-bold text-slate-500 uppercase tracking-wider">
-        {label} {required && !readOnly && <span className="text-red-500">*</span>}
-      </label>
-      {options ? (
-        <div className="relative">
-          <select 
-            name={name}
-            value={value}
-            onChange={onChange}
-            required={required}
-            className={`w-full px-3 py-2.5 bg-white border ${highlight ? 'border-[#ceff04] border-2' : 'border-slate-200'} rounded-md outline-none transition-all appearance-none text-slate-700 text-[11px] focus:border-slate-400 focus:ring-0`}
-          >
-            <option value="">Seleccione una opción</option>
-            {options.map((opt) => (
-              <option key={opt} value={opt}>{opt}</option>
-            ))}
-          </select>
-          <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-slate-400">
-            <i className="fas fa-chevron-down text-[10px]"></i>
-          </div>
-        </div>
-      ) : (
-        <input
-          name={name}
-          type={type}
-          value={value}
-          onChange={onChange}
-          required={required}
-          readOnly={readOnly}
-          placeholder={placeholder}
-          className={`px-3 py-2.5 border ${highlight ? 'border-[#ceff04] border-2' : 'border-slate-200'} rounded-md outline-none transition-all text-slate-700 text-[11px] placeholder:text-slate-300 focus:border-slate-400 focus:ring-0 ${
-            readOnly ? 'bg-slate-50 text-slate-400 cursor-not-allowed font-mono' : 'bg-white'
-          }`}
-        />
-      )}
-    </div>
-  );
-};
-
-const CheckboxCard: React.FC<{ 
-  icon: string;
-  title: string;
-  label: string; 
-  name: string;
-  checked: boolean;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-  dark?: boolean;
-}> = ({ icon, title, label, name, checked, onChange, dark = false }) => (
-  <label className={`flex items-start space-x-4 p-4 rounded-xl border transition-all cursor-pointer group mb-3 ${
-    dark 
-    ? 'bg-slate-800/50 border-slate-700 hover:bg-slate-800' 
-    : 'bg-white border-slate-100 hover:border-slate-300 shadow-sm'
-  }`}>
-    <div className={`mt-1 flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center ${dark ? 'bg-slate-700' : 'bg-slate-50'}`}>
-      <i className={`${icon} ${dark ? 'text-[#ceff04]' : 'text-slate-400'} text-[14px]`}></i>
-    </div>
-    <div className="flex-grow">
-      <p className={`text-[10px] font-black uppercase tracking-widest mb-1 ${dark ? 'text-white' : 'text-slate-800'}`}>{title}</p>
-      <p className={`text-[9px] leading-relaxed ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{label}</p>
-    </div>
-    <div className="flex items-center h-5 ml-2">
-      <input 
-        type="checkbox" 
-        name={name}
-        checked={checked}
-        onChange={onChange}
-        className={`w-4 h-4 rounded border-slate-300 focus:ring-0 cursor-pointer ${dark ? 'accent-[#ceff04]' : 'text-slate-900'}`} 
-      />
-    </div>
-  </label>
-);
-
-const SignaturePad: React.FC = () => {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [hasDrawn, setHasDrawn] = useState(false);
-  const isDrawing = useRef(false);
-
-  const setupCanvas = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    
-    // Set internal resolution
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    // Reset transform and apply scale
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.scale(dpr, dpr);
-    
-    ctx.strokeStyle = '#1d1c2d';
-    ctx.lineWidth = 2;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-  };
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    setupCanvas();
-
-    const resizeObserver = new ResizeObserver(() => {
-      // Note: resizing clears canvas. For a signature this is usually acceptable.
-      setupCanvas();
-    });
-    resizeObserver.observe(canvas);
-
-    const getPos = (e: MouseEvent | TouchEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      let clientX, clientY;
-      
-      if ('touches' in e) {
-        clientX = e.touches[0].clientX;
-        clientY = e.touches[0].clientY;
-      } else {
-        clientX = (e as MouseEvent).clientX;
-        clientY = (e as MouseEvent).clientY;
-      }
-      
-      return {
-        x: clientX - rect.left,
-        y: clientY - rect.top
-      };
-    };
-
-    const handleStart = (e: MouseEvent | TouchEvent) => {
-      if (e.cancelable) e.preventDefault();
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      isDrawing.current = true;
-      setHasDrawn(true);
-      const { x, y } = getPos(e);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-    };
-
-    const handleMove = (e: MouseEvent | TouchEvent) => {
-      if (!isDrawing.current) return;
-      if (e.cancelable) e.preventDefault();
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const { x, y } = getPos(e);
-      ctx.lineTo(x, y);
-      ctx.stroke();
-    };
-
-    const handleEnd = () => {
-      isDrawing.current = false;
-    };
-
-    canvas.addEventListener('mousedown', handleStart);
-    canvas.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleEnd);
-    
-    canvas.addEventListener('touchstart', handleStart, { passive: false });
-    canvas.addEventListener('touchmove', handleMove, { passive: false });
-    canvas.addEventListener('touchend', handleEnd);
-
-    return () => {
-      resizeObserver.disconnect();
-      canvas.removeEventListener('mousedown', handleStart);
-      canvas.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleEnd);
-      canvas.removeEventListener('touchstart', handleStart);
-      canvas.removeEventListener('touchmove', handleMove);
-      canvas.removeEventListener('touchend', handleEnd);
-    };
-  }, []);
-
-  const clearCanvas = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    
-    const rect = canvas.getBoundingClientRect();
-    // Clear using CSS dimensions since context is scaled
-    ctx.clearRect(0, 0, rect.width, rect.height);
-    setHasDrawn(false);
-  };
-
-  return (
-    <div className="flex flex-col space-y-4 w-full">
-      <div className="relative group">
-        <div className="absolute -inset-1 bg-gradient-to-r from-slate-200 to-slate-100 rounded-[2rem] blur opacity-25"></div>
-        <div className="relative bg-white border-2 border-slate-100 rounded-[1.8rem] overflow-hidden shadow-inner h-40 cursor-crosshair">
-          <canvas
-            ref={canvasRef}
-            className="w-full h-full touch-none"
-            style={{ touchAction: 'none' }}
-          />
-          {!hasDrawn && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none opacity-20 px-6 text-center">
-              <i className="fas fa-signature text-3xl mb-2 text-slate-400"></i>
-              <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-500">Realice su trazo digital aquí</p>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={clearCanvas}
-            className="absolute bottom-4 right-4 bg-slate-100/80 backdrop-blur hover:bg-slate-200 text-slate-500 w-8 h-8 rounded-full flex items-center justify-center transition-all z-20 shadow-sm"
-            title="Borrar firma"
-          >
-            <i className="fas fa-redo-alt text-[10px]"></i>
-          </button>
-        </div>
-      </div>
-      
-      <div className="flex items-center justify-center space-x-2 bg-slate-50 py-2 px-4 rounded-full border border-slate-100 w-fit mx-auto transition-all hover:bg-slate-100/80 group">
-        <i className="fas fa-info-circle text-slate-400 text-[10px] group-hover:text-slate-600"></i>
-        <p className="text-[8px] font-black text-slate-500 uppercase tracking-[0.15em]">
-          Utilice su dedo o puntero para realizar su trazo manuscrito legal
-        </p>
-      </div>
-    </div>
-  );
-};
+interface StoredDraft {
+  formData: RegistrationFormData;
+  currentPhase: PhaseId;
+}
 
 const App: React.FC = () => {
   const [showIntro, setShowIntro] = useState(true);
+  const [currentPhase, setCurrentPhase] = useState<PhaseId>(1);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ip, setIp] = useState('0.0.0.0');
   const [showQRModal, setShowQRModal] = useState(false);
+  const [hasSigned, setHasSigned] = useState(false);
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  const [showPhaseErrors, setShowPhaseErrors] = useState(false);
+  const [transitionDirection, setTransitionDirection] = useState<'forward' | 'backward'>('forward');
+  const [pushAlert, setPushAlert] = useState<{ id: number; title: string; message: string } | null>(null);
+  const [savedDraft, setSavedDraft] = useState<StoredDraft | null>(null);
 
+  const [formData, setFormData] = useState<RegistrationFormData>(() => createInitialFormData());
+
+  // Fetch client IP silently for audit payload
   useEffect(() => {
     fetch('https://api.ipify.org?format=json')
-      .then(res => res.json())
-      .then(data => setIp(data.ip))
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.ip) setIp(data.ip);
+      })
       .catch(() => setIp('0.0.0.0'));
   }, []);
 
-  const initialState = {
-    fecha_registro: new Date().toLocaleDateString('es-CO'),
-    codigo_registro: generateUniqueCode(),
-    asesor_asignado: '',
-    nombre_completo: '',
-    tipo_documento: '',
-    numero_documento: '',
-    fecha_expedicion: '',
-    fecha_nacimiento: '',
-    nacionalidad: 'Colombiana',
-    email: '',
-    telefono: '',
-    direccion: '',
-    ciudad: '',
-    pais: 'Colombia',
-    actividad_economica: '',
-    nivel_ingresos: '',
-    origen_fondos: '',
-    experiencia_inversion: '',
-    tolerancia_riesgo: '',
-    horizonte_inversion: '',
-    objetivo_inversion: '',
-    autoriza_tratamiento_datos: false,
-    declara_origen_licito: false,
-    declara_informacion_veraz: false,
-    autoriza_kyc_biometria: false,
-    firmante_nombre: ''
-  };
+  // Load saved local draft if present
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as StoredDraft;
+        if (parsed?.formData?.codigo_registro) {
+          setSavedDraft(parsed);
+        }
+      }
+    } catch {
+      // Ignore corrupted local storage
+    }
+  }, []);
 
-  const [formData, setFormData] = useState(initialState);
+  // Persist local draft automatically once user leaves intro screen
+  useEffect(() => {
+    if (showIntro || submitted) return;
+    try {
+      const payload: StoredDraft = { formData, currentPhase };
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [formData, currentPhase, showIntro, submitted]);
 
-  const resetApp = () => {
-    setFormData({
-      ...initialState,
-      fecha_registro: new Date().toLocaleDateString('es-CO'),
-      codigo_registro: generateUniqueCode()
-    });
-    setSubmitted(false);
-    setShowIntro(true);
-    setError(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  // Auto-dismiss push validation toast
+  useEffect(() => {
+    if (!pushAlert) return;
+    const timer = setTimeout(() => {
+      setPushAlert(null);
+    }, 5500);
+    return () => clearTimeout(timer);
+  }, [pushAlert]);
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const handleFieldChange = useCallback((e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
     if (type === 'checkbox') {
       const checked = (e.target as HTMLInputElement).checked;
-      setFormData(prev => ({ ...prev, [name]: checked }));
+      setFormData((prev) => ({ ...prev, [name]: checked }));
     } else {
-      setFormData(prev => ({ ...prev, [name]: value }));
+      setFormData((prev) => ({ ...prev, [name]: value }));
+    }
+  }, []);
+
+  const handleSelectValue = useCallback((name: keyof RegistrationFormData, value: string) => {
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  }, []);
+
+  const handleToggleValue = useCallback((name: keyof RegistrationFormData, value: boolean) => {
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  }, []);
+
+  const isPhaseValid = useCallback(
+    (phase: PhaseId): boolean => {
+      switch (phase) {
+        case 1:
+          return Boolean(formData.codigo_registro && formData.fecha_registro);
+        case 2:
+          return (
+            formData.nombre_completo.trim().length >= 4 &&
+            Boolean(formData.tipo_documento) &&
+            formData.numero_documento.trim().length >= 5 &&
+            Boolean(formData.fecha_expedicion) &&
+            Boolean(formData.fecha_nacimiento) &&
+            formData.nacionalidad.trim().length >= 3 &&
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim()) &&
+            formData.telefono.trim().length >= 7 &&
+            formData.direccion.trim().length >= 5 &&
+            formData.ciudad.trim().length >= 2 &&
+            formData.pais.trim().length >= 2
+          );
+        case 3:
+          return (
+            Boolean(formData.actividad_economica) &&
+            Boolean(formData.nivel_ingresos) &&
+            Boolean(formData.origen_fondos) &&
+            Boolean(formData.experiencia_inversion) &&
+            Boolean(formData.tolerancia_riesgo) &&
+            Boolean(formData.horizonte_inversion) &&
+            Boolean(formData.objetivo_inversion)
+          );
+        case 4:
+          return (
+            formData.autoriza_tratamiento_datos &&
+            formData.declara_origen_licito &&
+            formData.declara_informacion_veraz &&
+            formData.autoriza_kyc_biometria
+          );
+        case 5:
+          return formData.firmante_nombre.trim().length >= 4 && hasSigned;
+        default:
+          return false;
+      }
+    },
+    [formData, hasSigned]
+  );
+
+  // Clear push alert automatically when current phase becomes valid
+  useEffect(() => {
+    if (pushAlert && isPhaseValid(currentPhase)) {
+      setPushAlert(null);
+    }
+  }, [formData, hasSigned, currentPhase, pushAlert, isPhaseValid]);
+
+  const completedPhases: Record<PhaseId, boolean> = {
+    1: isPhaseValid(1),
+    2: isPhaseValid(2),
+    3: isPhaseValid(3),
+    4: isPhaseValid(4),
+    5: isPhaseValid(5)
+  };
+
+  const isAllValid = () =>
+    completedPhases[1] &&
+    completedPhases[2] &&
+    completedPhases[3] &&
+    completedPhases[4] &&
+    completedPhases[5];
+
+  const canReachPhase = (targetId: PhaseId): boolean => {
+    if (targetId <= currentPhase) return true;
+    for (let i = 1; i < targetId; i++) {
+      if (!completedPhases[i as PhaseId]) return false;
+    }
+    return true;
+  };
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartNew = () => {
+    const fresh = createInitialFormData();
+    setFormData(fresh);
+    setCurrentPhase(1);
+    setHasSigned(false);
+    setSignatureDataUrl(null);
+    setShowPhaseErrors(false);
+    setError(null);
+    setPushAlert(null);
+    setSavedDraft(null);
+    try {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    setShowIntro(false);
+    scrollToTop();
+  };
+
+  const handleResumeDraft = () => {
+    if (savedDraft) {
+      setFormData(savedDraft.formData);
+      setCurrentPhase(savedDraft.currentPhase || 1);
+    }
+    setShowPhaseErrors(false);
+    setError(null);
+    setPushAlert(null);
+    setShowIntro(false);
+    scrollToTop();
+  };
+
+  const handleResetApp = () => {
+    const fresh = createInitialFormData();
+    setFormData(fresh);
+    setCurrentPhase(1);
+    setHasSigned(false);
+    setSignatureDataUrl(null);
+    setSubmitted(false);
+    setShowPhaseErrors(false);
+    setError(null);
+    setPushAlert(null);
+    setSavedDraft(null);
+    try {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    setShowIntro(true);
+    scrollToTop();
+  };
+
+  const triggerPhasePushWarning = (phase: PhaseId) => {
+    const messages: Record<PhaseId, { title: string; message: string }> = {
+      1: {
+        title: 'Canal de Atención',
+        message: 'Verifique los datos iniciales para continuar con la solicitud de registro.'
+      },
+      2: {
+        title: 'Campos Obligatorios Pendientes',
+        message: 'Por favor complete todos los datos obligatorios de identificación y contacto para continuar con la solicitud de registro.'
+      },
+      3: {
+        title: 'Perfil Financiero Incompleto',
+        message: 'Por favor seleccione todas las opciones de perfil financiero y de inversionista para continuar con la solicitud de registro.'
+      },
+      4: {
+        title: 'Protocolos de Cumplimiento Requeridos',
+        message: 'Todos los protocolos de cumplimiento deben ser aceptados para continuar con la solicitud de registro.'
+      },
+      5: {
+        title: 'Firma Digital Requerida',
+        message: 'Por favor ingrese el nombre completo del firmante, realice su trazo manuscrito y asegúrese de completar todas las fases.'
+      }
+    };
+    setPushAlert({ id: Date.now(), ...messages[phase] });
+  };
+
+  const handleNextPhase = () => {
+    if (!isPhaseValid(currentPhase)) {
+      setShowPhaseErrors(true);
+      triggerPhasePushWarning(currentPhase);
+      return;
+    }
+    setShowPhaseErrors(false);
+    setPushAlert(null);
+    if (currentPhase < 5) {
+      setTransitionDirection('forward');
+      setCurrentPhase((prev) => (prev + 1) as PhaseId);
+      scrollToTop();
     }
   };
 
-  const isFormValid = () => {
-    return (
-      formData.nombre_completo.length > 3 &&
-      formData.numero_documento.length > 4 &&
-      formData.email.includes('@') &&
-      formData.firmante_nombre.length > 3 &&
-      formData.autoriza_tratamiento_datos &&
-      formData.declara_origen_licito &&
-      formData.declara_informacion_veraz &&
-      formData.autoriza_kyc_biometria
-    );
+  const handlePrevPhase = () => {
+    setShowPhaseErrors(false);
+    setPushAlert(null);
+    if (currentPhase > 1) {
+      setTransitionDirection('backward');
+      setCurrentPhase((prev) => (prev - 1) as PhaseId);
+      scrollToTop();
+    }
+  };
+
+  const handleSelectPhase = (target: PhaseId) => {
+    if (target === currentPhase) return;
+    setTransitionDirection(target > currentPhase ? 'forward' : 'backward');
+    setShowPhaseErrors(false);
+    setPushAlert(null);
+    setCurrentPhase(target);
+    scrollToTop();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (currentPhase < 5) {
+      handleNextPhase();
+      return;
+    }
+
+    if (!isAllValid()) {
+      setShowPhaseErrors(true);
+      if (!completedPhases[4]) {
+        triggerPhasePushWarning(4);
+      } else {
+        triggerPhasePushWarning(5);
+      }
+      return;
+    }
+
     if (loading) return;
     setLoading(true);
     setError(null);
@@ -370,404 +330,390 @@ const App: React.FC = () => {
         method: 'POST',
         mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(payload)
       });
 
       setTimeout(() => {
+        try {
+          localStorage.removeItem(DRAFT_STORAGE_KEY);
+        } catch {
+          // Ignore
+        }
+        setSavedDraft(null);
         setSubmitted(true);
         setLoading(false);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 2000);
-
-    } catch (err) {
-      setError("Fallo en la sincronización institucional.");
+        scrollToTop();
+      }, 1500);
+    } catch {
+      setError('Fallo en la sincronización institucional. Intente nuevamente.');
       setLoading(false);
     }
   };
 
   if (showIntro) {
     return (
-      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#f1f5f9]/95 backdrop-blur-md animate-fade-in">
-        <div className="max-w-[720px] w-full max-h-[95vh] bg-white rounded-[2.5rem] md:rounded-[3.5rem] shadow-[0_40px_100px_-20px_rgba(0,0,0,0.15)] border border-slate-100 overflow-y-auto">
-          <div className="p-6 md:p-16 lg:p-20 text-center">
-            <div className="mb-10 md:mb-16 flex justify-center animate-bounce-slow">
-              <img src={LOGO_URL} alt="Caishen Capital Group" className="h-12 md:h-24 object-contain" />
-            </div>
-            
-            <h1 className="text-[22px] md:text-[38px] font-black text-[#1d1c2d] leading-tight mb-8 md:mb-10 px-2 tracking-tight md:tracking-tighter uppercase">
-              BIENVENIDO A<br/> 
-              <span className="text-[#1d1c2d]">CAISHEN CAPITAL GROUP</span>
-            </h1>
-            
-            <div className="space-y-6 md:space-y-8 mb-10 md:mb-14 px-2 md:px-10">
-              <p className="text-[#64748b] text-[13px] md:text-[17px] leading-relaxed font-semibold">
-                Está a punto de iniciar el pre-registro de accionistas, un proceso informativo y de verificación inicial que nos permite conocer su perfil antes de cualquier vinculación formal.
-              </p>
-              <p className="text-[#94a3b8] text-[11px] md:text-[14px] leading-relaxed font-medium uppercase tracking-wide">
-                Verificación de identidad y perfil de inversionista en tiempo real.
-              </p>
-            </div>
-
-            <div className="px-2 md:px-10 mb-8 md:mb-10 flex flex-col sm:flex-row gap-3.5 justify-center">
-              <button 
-                id="btn-access-protocol"
-                onClick={() => setShowIntro(false)}
-                className="flex-1 bg-[#ceff04] text-[#1d1c2d] py-5 md:py-6 rounded-2xl md:rounded-3xl font-black uppercase tracking-[0.18em] md:tracking-[0.28em] text-[11px] md:text-[13px] shadow-[0_15px_45px_-10px_rgba(206,255,4,0.6)] transition-all hover:shadow-[0_20px_50px_-10px_rgba(206,255,4,0.8)] hover:-translate-y-1 active:scale-[0.96] flex items-center justify-center space-x-2"
-              >
-                <span>ACCEDER AL PROTOCOLO</span>
-                <i className="fas fa-arrow-right text-xs"></i>
-              </button>
-
-              <button
-                id="btn-open-qr-intro"
-                type="button"
-                onClick={() => setShowQRModal(true)}
-                className="sm:w-auto px-6 py-5 md:py-6 bg-[#1d1c2d] hover:bg-slate-800 text-white rounded-2xl md:rounded-3xl font-black uppercase tracking-wider text-[11px] md:text-[12px] transition-all hover:-translate-y-1 active:scale-[0.96] flex items-center justify-center space-x-2 border border-slate-700 shadow-md"
-                title="Generar y escanear código QR de registro"
-              >
-                <i className="fas fa-qrcode text-[#ceff04] text-base"></i>
-                <span>CÓDIGO QR</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap justify-center items-center gap-4 md:gap-12 mb-2 text-[9px] md:text-[10px] font-black text-[#1d1c2d] uppercase tracking-widest opacity-80">
-              <span className="flex items-center"><i className="fas fa-shield-halved mr-1.5 md:mr-2 text-[#ceff04]/60"></i> SECURITY+</span>
-              <span className="flex items-center"><i className="fas fa-fingerprint mr-1.5 md:mr-2 text-[#ceff04]/60"></i> BIOMETRIC</span>
-              <span className="flex items-center"><i className="fas fa-link mr-1.5 md:mr-2 text-[#ceff04]/60"></i> BLOCKCHAIN-SYNC</span>
-            </div>
-          </div>
-        </div>
+      <>
+        <IntroScreen
+          onStart={handleStartNew}
+          onResumeDraft={savedDraft ? handleResumeDraft : undefined}
+          onResetDraft={() => {
+            try {
+              localStorage.removeItem(DRAFT_STORAGE_KEY);
+            } catch {
+              // Ignore
+            }
+            setSavedDraft(null);
+          }}
+          onOpenQR={() => setShowQRModal(true)}
+          hasSavedDraft={Boolean(savedDraft)}
+          savedFolio={savedDraft?.formData.codigo_registro}
+          savedPhase={savedDraft?.currentPhase}
+        />
 
         <RegistrationQRModal
           isOpen={showQRModal}
           onClose={() => setShowQRModal(false)}
-          defaultUrl="https://registro.caishencapitalgroup.com/"
+          defaultUrl={REGISTRATION_URL}
           title="Código QR de Registro"
           subtitle="Escanee con su smartphone para diligenciar el pre-registro de inversionistas"
         />
-      </div>
+      </>
     );
   }
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 md:p-6">
-        <div className="max-w-[540px] w-full bg-white rounded-[3rem] shadow-2xl p-6 md:p-12 text-center animate-fade-in border-b-[12px] border-[#1d1c2d]">
-          {/* Círculo Verde con Chulito */}
-          <div className="w-16 md:w-20 h-16 md:h-20 bg-[#ceff04] rounded-full flex items-center justify-center mx-auto mb-6 md:mb-8 shadow-[0_10px_40px_rgba(206,255,4,0.5)] relative">
-            <div className="absolute inset-0 bg-[#ceff04] rounded-full animate-ping opacity-20"></div>
-            <i className="fas fa-check text-[#1d1c2d] text-2xl md:text-3xl"></i>
-          </div>
-          
-          <h2 className="text-2xl md:text-3xl font-black text-slate-900 mb-4 uppercase tracking-tight">Pre-Registro Exitoso</h2>
-          
-          <div className="bg-slate-50/80 p-4 md:p-5 rounded-[2rem] mb-6 border border-slate-100 shadow-inner">
-            <p className="text-[9px] md:text-[10px] text-slate-400 font-bold uppercase mb-1 tracking-[0.2em]">Folio de reserva asignado</p>
-            <p className="text-xl md:text-2xl font-black text-slate-800 font-mono tracking-tighter">{formData.codigo_registro}</p>
-          </div>
-
-          <div className="space-y-4 mb-6">
-            <p className="text-slate-500 text-[11px] md:text-[12px] leading-relaxed font-semibold px-2 md:px-4">
-              Su información ha sido encriptada y cargada a nuestro sistema de cumplimiento. Para finalizar el proceso de blindaje institucional, debe completar la validación biométrica obligatoria.
-            </p>
-          </div>
-
-          {/* QR Code Card for Mobile Biometric Onboarding */}
-          <div className="mb-6">
-            <QRCodeCard
-              url={KYC_EXTERNAL_URL}
-              folioCode={formData.codigo_registro}
-              title="Continuar Validación en Celular"
-              description="Escanee con la cámara de su smartphone para realizar la verificación biométrica y reconocimiento facial."
-              badgeLabel="CÓDIGO QR DE BIOMETRÍA"
-            />
-          </div>
-
-          <div className="flex flex-col space-y-3 md:space-y-4">
-            <a 
-              href={KYC_EXTERNAL_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-4 md:py-5 px-4 bg-[#ceff04] text-[#1d1c2d] rounded-[2rem] font-black uppercase tracking-tight md:tracking-[0.18em] text-[11px] md:text-[12px] shadow-[0_20px_50px_-10px_rgba(206,255,4,0.6)] transition-all hover:shadow-[0_25px_60px_-10px_rgba(206,255,4,0.8)] hover:-translate-y-1 active:scale-[0.98] flex items-center justify-center space-x-2 shrink-0"
-            >
-              <i className="fas fa-fingerprint text-lg md:text-xl shrink-0"></i> 
-              <span className="text-center leading-tight">Iniciar Validación Biométrica</span>
-            </a>
-
-            <button
-              type="button"
-              onClick={() => setShowQRModal(true)}
-              className="w-full py-3.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-bold uppercase tracking-wider text-[10px] transition-all flex items-center justify-center space-x-2"
-            >
-              <i className="fas fa-qrcode text-slate-500"></i>
-              <span>Compartir o Descargar Código QR</span>
-            </button>
-            
-            <button 
-              onClick={resetApp} 
-              className="w-full py-3 text-slate-400 hover:text-slate-600 font-bold uppercase tracking-widest text-[9px] md:text-[10px] transition-colors"
-            >
-              Realizar otro registro
-            </button>
-          </div>
-          
-          <div className="mt-8 flex justify-center items-center space-x-3 opacity-30">
-            <i className="fas fa-lock text-[10px]"></i>
-            <span className="text-[8px] md:text-[9px] font-black uppercase tracking-[0.3em]">End-to-End Encrypted</span>
-          </div>
-        </div>
+      <>
+        <SuccessScreen
+          codigoRegistro={formData.codigo_registro}
+          nombreCompleto={formData.nombre_completo}
+          onOpenQR={() => setShowQRModal(true)}
+          onReset={handleResetApp}
+        />
 
         <RegistrationQRModal
           isOpen={showQRModal}
           onClose={() => setShowQRModal(false)}
-          defaultUrl="https://compliance.caishencapitalgroup.com/"
+          defaultUrl={KYC_EXTERNAL_URL}
           folioCode={formData.codigo_registro}
           title="Validación Biométrica & KYC"
           subtitle="Escanee con su móvil para completar el protocolo de validación y escaneo de identidad"
         />
-      </div>
+      </>
     );
   }
 
+  const activePhaseMeta = PHASES[currentPhase - 1];
+  const prevPhaseMeta = currentPhase > 1 ? PHASES[currentPhase - 2] : null;
+  const nextPhaseMeta = currentPhase < 5 ? PHASES[currentPhase] : null;
+
   return (
-    <div className="min-h-screen bg-white md:bg-slate-50 py-0 md:py-10">
-      <div className="max-w-[700px] mx-auto bg-white rounded-none md:rounded-3xl shadow-none md:shadow-2xl overflow-hidden border border-transparent md:border-slate-100 animate-fade-in">
-        <div className="px-6 md:px-8 py-5 border-b border-slate-100 flex justify-between items-center bg-white sticky top-0 z-50">
-          <div className="flex flex-col">
-            <img src={LOGO_URL} alt="Caishen Logo" className="h-9 md:h-10 object-contain w-max mb-1" />
-            <p className="text-[7px] font-black text-slate-400 uppercase tracking-[0.4em]">Protocolo Onboarding Digital</p>
-          </div>
+    <div className="min-h-screen w-full bg-[#f8fafc] flex flex-col relative overflow-x-hidden">
+      {/* Flowing Wave Background matching Caishen Web */}
+      <CaishenWaveBackground />
 
-          <div className="flex items-center space-x-2.5">
-            {/* QR Quick Action Button */}
-            <button
-              id="header-qr-btn"
-              type="button"
-              onClick={() => setShowQRModal(true)}
-              className="bg-[#1d1c2d] hover:bg-slate-800 text-[#ceff04] rounded-xl px-3 py-2 text-center shadow-sm transition-all hover:scale-105 active:scale-95 flex items-center space-x-1.5 cursor-pointer border border-slate-700"
-              title="Abrir o compartir Código QR para este formulario"
-            >
-              <i className="fas fa-qrcode text-xs"></i>
-              <span className="text-[8px] font-black uppercase tracking-wider hidden sm:inline">CÓDIGO QR</span>
-            </button>
-
-            <div className="bg-slate-50 border border-slate-100 rounded-xl px-3 md:px-4 py-2 text-center shadow-sm">
-              <p className="text-[7px] font-bold text-slate-400 uppercase mb-0.5">Sistemas</p>
-              <div className="flex items-center space-x-1.5">
-                <div className="w-1.5 h-1.5 bg-[#ceff04] rounded-full animate-pulse"></div>
-                <p className="text-[9px] font-black text-[#1d1c2d] uppercase tracking-tighter">KYC ACTIVE</p>
-              </div>
-            </div>
-          </div>
+      {/* Subtle Floating Transparent Top Header */}
+      <header className="relative z-10 w-full max-w-6xl mx-auto bg-transparent px-6 sm:px-10 pt-6 pb-2 flex items-center justify-between">
+        <div className="flex items-center shrink-0">
+          <img
+            src={LOGO_URL}
+            alt="Caishen Capital Group"
+            referrerPolicy="no-referrer"
+            className="h-10 sm:h-12 md:h-14 w-auto object-contain"
+          />
         </div>
 
-        <div className="px-8 md:px-14 pb-20 pt-4">
-          <form onSubmit={handleSubmit}>
-            <SectionHeader number="1" title="Datos de Auditoría" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50/50 p-6 rounded-xl border border-slate-100">
-              <InputField label="Fecha Registro" name="fecha_registro" value={formData.fecha_registro} readOnly />
-              <InputField label="ID Radicado" name="codigo_registro" value={formData.codigo_registro} readOnly />
-              <InputField 
-                label="Referencia" 
-                name="asesor_asignado" 
-                value={formData.asesor_asignado} 
-                onChange={handleInputChange} 
-                placeholder="Asesor/Canal"
-                required={false}
-              />
-            </div>
+        <div className="flex items-center">
+          <span className="text-xs sm:text-sm font-semibold text-slate-500">
+            Paso <span className="font-mono font-bold text-[#1d1c2d]">{currentPhase}</span> de {PHASES.length}
+          </span>
+        </div>
+      </header>
 
-            <SectionHeader number="2" title="Identificación del Titular" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="md:col-span-2">
-                <InputField label="Nombre Completo" name="nombre_completo" value={formData.nombre_completo} onChange={handleInputChange} placeholder="Nombres y Apellidos según documento" />
-              </div>
-              <InputField label="Tipo Doc Identidad" name="tipo_documento" options={["Cédula de Ciudadanía", "Pasaporte", "Cédula de Extranjería"]} value={formData.tipo_documento} onChange={handleInputChange} />
-              <InputField label="Número de Documento" name="numero_documento" value={formData.numero_documento} onChange={handleInputChange} placeholder="Solo números" />
-              <InputField label="Fecha Expedición" name="fecha_expedicion" type="date" value={formData.fecha_expedicion} onChange={handleInputChange} />
-              <InputField label="Fecha Nacimiento" name="fecha_nacimiento" type="date" value={formData.fecha_nacimiento} onChange={handleInputChange} />
-              <div className="md:col-span-2">
-                <InputField label="Nacionalidad" name="nacionalidad" value={formData.nacionalidad} onChange={handleInputChange} highlight />
-              </div>
-            </div>
+      {/* Full-Width Interactive Card Carousel Stage */}
+      <main className="relative z-10 flex-1 flex items-center justify-center w-full px-4 sm:px-6 lg:px-8 2xl:px-12 py-4 sm:py-6">
+        <div className="w-full max-w-[1440px] flex items-center justify-center gap-4 xl:gap-5 2xl:gap-8">
+          {/* Left Preview Card (Desktop XL+ subtle previous step preview) */}
+          {prevPhaseMeta ? (
+            <button
+              type="button"
+              onClick={handlePrevPhase}
+              className="hidden xl:flex flex-col items-center text-center xl:w-[196px] 2xl:w-[240px] shrink-0 bg-white/85 hover:bg-white backdrop-blur-sm rounded-[1.75rem] 2xl:rounded-[2rem] border border-slate-200/80 xl:p-5 2xl:p-6 shadow-sm opacity-70 hover:opacity-100 transition-all hover:-translate-x-1 cursor-pointer"
+              title={`Volver a ${prevPhaseMeta.shortTitle}`}
+            >
+              <PhaseIllustration phase={prevPhaseMeta.id} compact />
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-3">
+                Paso Anterior
+              </p>
+              <p className="text-xs 2xl:text-sm font-extrabold text-[#1d1c2d] mt-1 leading-snug">
+                {prevPhaseMeta.title}
+              </p>
+              <span className="mt-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+                <i className="fas fa-arrow-left text-[10px]"></i>
+                <span>Regresar</span>
+              </span>
+            </button>
+          ) : (
+            <div className="hidden xl:block xl:w-[196px] 2xl:w-[240px] shrink-0" aria-hidden="true" />
+          )}
 
-            <SectionHeader number="3" title="Localización y Contacto" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <InputField label="Correo Electrónico" name="email" type="email" value={formData.email} onChange={handleInputChange} />
-              <InputField label="WhatsApp / Celular" name="telefono" value={formData.telefono} onChange={handleInputChange} />
-              <div className="md:col-span-2">
-                <InputField label="Dirección de Residencia" name="direccion" value={formData.direccion} onChange={handleInputChange} />
-              </div>
-              <InputField label="Ciudad" name="ciudad" value={formData.ciudad} onChange={handleInputChange} />
-              <InputField label="País" name="pais" value={formData.pais} onChange={handleInputChange} highlight />
-            </div>
-
-            <SectionHeader number="4" title="Información Financiera (USD)" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <InputField label="Actividad Económica" name="actividad_economica" options={["Empleado", "Independiente", "Empresario", "Pensionado"]} value={formData.actividad_economica} onChange={handleInputChange} />
-              <InputField label="Ingresos Mensuales (USD)" name="nivel_ingresos" options={["0 - 5.000", "5.001 - 15.000", "15.001 - 50.000", "Más de 50.000"]} value={formData.nivel_ingresos} onChange={handleInputChange} />
-              <InputField label="Origen de los Fondos" name="origen_fondos" options={["Ahorros", "Venta Activos", "Dividendos", "Laboral"]} value={formData.origen_fondos} onChange={handleInputChange} />
-              <InputField label="Experiencia en Mercados" name="experiencia_inversion" options={["Ninguna", "Básica", "Media", "Avanzada"]} value={formData.experiencia_inversion} onChange={handleInputChange} />
-            </div>
-
-            <SectionHeader number="5" title="Perfil de Socio" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <InputField label="Riesgo" name="tolerancia_riesgo" options={["Conservador", "Moderado", "Agresivo"]} value={formData.tolerancia_riesgo} onChange={handleInputChange} />
-              <InputField label="Horizonte" name="horizonte_inversion" options={["< 1 año", "1 - 3 años", "> 3 años"]} value={formData.horizonte_inversion} onChange={handleInputChange} />
-              <InputField label="Objetivo" name="objetivo_inversion" options={["Preservación", "Crecimiento", "Especulación"]} value={formData.objetivo_inversion} onChange={handleInputChange} />
-            </div>
-
-            <SectionHeader number="6" title="Protocolo de Cumplimiento Legal" />
-            <div className="mb-6 space-y-2">
-              <CheckboxCard 
-                icon="fas fa-database"
-                title="Tratamiento de Datos (Ley 1581)"
-                label="Autorizo el tratamiento de mis datos personales según la Política de Privacidad de Caishen, bajo los estándares de Habeas Data y protección de información sensible."
-                name="autoriza_tratamiento_datos"
-                checked={formData.autoriza_tratamiento_datos}
-                onChange={handleInputChange}
-              />
-              <CheckboxCard 
-                icon="fas fa-hand-holding-usd"
-                title="Declaración SARLAFT"
-                label="Certifico bajo gravedad de juramento que mis recursos provienen de actividades lícitas y no han sido destinados a la financiación del terrorismo o lavado de activos."
-                name="declara_origen_licito"
-                checked={formData.declara_origen_licito}
-                onChange={handleInputChange}
-              />
-              <CheckboxCard 
-                icon="fas fa-balance-scale"
-                title="Veracidad de Información"
-                label="Confirmo que la totalidad de los datos suministrados en este pre-registro son reales, vigentes y pueden ser verificados por la Oficialía de Cumplimiento."
-                name="declara_informacion_veraz"
-                checked={formData.declara_informacion_veraz}
-                onChange={handleInputChange}
-              />
-            </div>
-
-            <SectionHeader number="7" title="Validación de Identidad y Blindaje" />
-            <div className="bg-[#1d1c2d] p-8 rounded-[2rem] border border-slate-700 shadow-2xl relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-6 opacity-10">
-                <i className="fas fa-fingerprint text-white text-8xl"></i>
-              </div>
-              
-              <div className="relative z-10">
-                <div className="flex items-center space-x-3 mb-6">
-                  <div className="px-3 py-1 bg-[#ceff04] rounded-full">
-                    <p className="text-[8px] font-black text-[#1d1c2d] uppercase tracking-tighter">SISTEMA ANTI-FRAUDE ACTIVE</p>
-                  </div>
-                </div>
-                
-                <h3 className="text-white text-[16px] font-black uppercase mb-4 tracking-tight">Escrutinio de Seguridad Internacional</h3>
-                <p className="text-slate-400 text-[10px] leading-relaxed mb-6 pr-10 font-medium">
-                  Al proceder, usted autoriza a Caishen Capital Group S.A.S. a realizar el cruce automático de su identidad con listas restrictivas internacionales, incluyendo <span className="text-white font-bold">OFAC (Lista Clinton), ONU, Interpol, Europol</span> y sistemas de alertas tempranas SARLAFT/PADM.
-                </p>
-
-                <CheckboxCard 
-                  icon="fas fa-user-shield"
-                  title="Aceptación de Protocolo KYC"
-                  label="Acepto la validación de mi identidad mediante sistemas de biometría y escaneo de antecedentes globales para asegurar la transparencia societaria."
-                  name="autoriza_kyc_biometria"
-                  checked={formData.autoriza_kyc_biometria}
-                  onChange={handleInputChange}
-                  dark
-                />
-                
-                <p className="text-[#ceff04]/60 text-[8px] font-black uppercase tracking-[0.2em] mt-4 flex items-center">
-                   <i className="fas fa-arrow-right mr-2"></i> El enlace de validación se habilitará al finalizar este formulario.
+          {/* Active Center Onboarding Card */}
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="flex-1 min-w-0 w-full max-w-[820px] bg-white rounded-[2.5rem] shadow-[0_25px_70px_-15px_rgba(29,28,45,0.12)] border border-slate-100 overflow-hidden"
+          >
+            <div className="overflow-x-hidden">
+              {/* Illustration & Title Header */}
+              <div
+                key={`phase-header-${currentPhase}`}
+                className="px-4 sm:px-8 md:px-12 pt-5 pb-4 sm:pt-7 sm:pb-5 text-center border-b border-slate-100 flex flex-col items-center animate-header-switch"
+              >
+                <PhaseIllustration phase={currentPhase} />
+                <h1 className="text-lg sm:text-xl md:text-2xl font-extrabold text-[#1d1c2d] tracking-tight mt-2 text-balance">
+                  {activePhaseMeta.title}
+                </h1>
+                <p className="text-xs md:text-sm text-slate-500 mt-1 max-w-lg leading-relaxed">
+                  {activePhaseMeta.subtitle}
                 </p>
               </div>
-            </div>
 
-            <SectionHeader number="8" title="Formalización de la Firma" />
-            <div className="space-y-8 bg-slate-50 p-8 rounded-[2.5rem] border border-slate-100 shadow-inner">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-10 items-start">
-                <div className="space-y-6">
-                  <InputField 
-                    label="Firma: Nombre Completo del Titular" 
-                    name="firmante_nombre" 
-                    value={formData.firmante_nombre} 
-                    onChange={handleInputChange} 
-                    placeholder="Escriba su nombre completo para firmar" 
-                    highlight 
+              {/* Phase Body */}
+              <div
+                key={`phase-body-${currentPhase}`}
+                className={`px-4 sm:px-8 md:px-12 py-5 sm:py-7 md:py-8 ${
+                  transitionDirection === 'forward' ? 'animate-step-forward' : 'animate-step-backward'
+                }`}
+              >
+                {currentPhase === 1 && (
+                  <Phase1Audit
+                    formData={formData}
+                    onFieldChange={handleFieldChange}
+                    onSelectValue={handleSelectValue}
                   />
-                  <div className="p-5 bg-white rounded-2xl border border-slate-200">
-                    <p className="text-[9px] text-slate-500 leading-relaxed font-medium">
-                      Esta firma electrónica simple asocia su identidad con la dirección IP actual desde donde está realizando este registro y el código de seguridad <span className="font-bold text-slate-900">{formData.codigo_registro}</span>. La veracidad de estos datos es responsabilidad exclusiva del firmante.
-                    </p>
-                  </div>
-                </div>
-                
-                <div className="flex flex-col space-y-3">
-                  <label className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">Trazo Digital Manuscrito Requerido</label>
-                  <SignaturePad />
-                </div>
+                )}
+
+                {currentPhase === 2 && (
+                  <Phase2Identity
+                    formData={formData}
+                    showErrors={showPhaseErrors}
+                    onFieldChange={handleFieldChange}
+                    onSelectValue={handleSelectValue}
+                  />
+                )}
+
+                {currentPhase === 3 && (
+                  <Phase3Profile
+                    formData={formData}
+                    showErrors={showPhaseErrors}
+                    onSelectValue={handleSelectValue}
+                  />
+                )}
+
+                {currentPhase === 4 && (
+                  <Phase4Compliance
+                    formData={formData}
+                    showErrors={showPhaseErrors}
+                    onToggle={handleToggleValue}
+                  />
+                )}
+
+                {currentPhase === 5 && (
+                  <Phase5Signature
+                    formData={formData}
+                    hasSigned={hasSigned}
+                    signatureDataUrl={signatureDataUrl}
+                    showErrors={showPhaseErrors}
+                    onSignatureChange={(signed, dataUrl) => {
+                      setHasSigned(signed);
+                      setSignatureDataUrl(dataUrl ?? null);
+                    }}
+                    onFieldChange={handleFieldChange}
+                    onSelectValue={handleSelectValue}
+                    onEditPhase={handleSelectPhase}
+                  />
+                )}
               </div>
-              
-              <div className="flex flex-col items-center pt-6">
-                <button 
-                  type="submit" 
-                  disabled={loading || !isFormValid()}
-                  className={`w-full py-6 rounded-2xl font-black uppercase tracking-[0.4em] text-[12px] transition-all ${
-                    !isFormValid() 
-                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed border border-slate-300 shadow-none' 
-                      : 'bg-slate-900 text-white hover:bg-black shadow-[0_20px_40px_-10px_rgba(0,0,0,0.3)] active:scale-[0.98]'
-                  }`}
-                >
-                  {loading ? (
-                    <span className="flex items-center justify-center">
-                      <i className="fas fa-sync-alt animate-spin mr-3"></i> PROTOCOLIZANDO...
-                    </span>
-                  ) : 'PROTOCOLIZAR PRE-REGISTRO'}
-                </button>
-                {error && <p className="mt-4 text-[9px] text-red-600 font-bold uppercase tracking-widest">{error}</p>}
-                {!isFormValid() && !loading && (
-                   <p className="mt-4 text-[8px] text-slate-400 font-bold uppercase tracking-widest flex items-center">
-                     <i className="fas fa-shield-alt mr-2 text-amber-500"></i> Complete todos los campos, consentimientos y nombre de firma
-                   </p>
+            </div>
+
+            {error && (
+              <div className="px-4 sm:px-8 md:px-12 py-3 bg-red-50 border-t border-red-100 text-xs font-semibold text-red-700 text-center">
+                {error}
+              </div>
+            )}
+
+            {/* Dot Pagination + Card Action Footer */}
+            <div className="px-4 sm:px-8 md:px-12 pb-6 sm:pb-8 pt-3 sm:pt-4 flex flex-col items-center gap-4 sm:gap-6">
+              {/* Pagination Dots inspired by Onboarding Cards */}
+              <div className="flex items-center justify-center gap-2" role="tablist" aria-label="Progreso de fases">
+                {PHASES.map((phase) => {
+                  const isCurrent = phase.id === currentPhase;
+                  const reachable = canReachPhase(phase.id);
+                  return (
+                    <button
+                      key={phase.id}
+                      type="button"
+                      disabled={!reachable}
+                      onClick={() => reachable && handleSelectPhase(phase.id)}
+                      aria-label={`Paso ${phase.id}: ${phase.shortTitle}`}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      className={`h-2 rounded-full transition-all duration-300 ${
+                        isCurrent
+                          ? 'w-7 bg-[#1d1c2d]'
+                          : completedPhases[phase.id]
+                          ? 'w-2 bg-[#ceff04] ring-1 ring-[#1d1c2d]/20 cursor-pointer'
+                          : reachable
+                          ? 'w-2 bg-slate-300 hover:bg-slate-400 cursor-pointer'
+                          : 'w-2 bg-slate-200 cursor-not-allowed'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="w-full flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
+                {currentPhase > 1 ? (
+                  <button
+                    type="button"
+                    onClick={handlePrevPhase}
+                    className="px-6 py-3.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <i className="fas fa-arrow-left text-[11px]"></i>
+                    <span>Anterior</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowIntro(true)}
+                    className="px-6 py-3.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <i className="fas fa-arrow-left text-[11px]"></i>
+                    <span>Inicio</span>
+                  </button>
+                )}
+
+                {currentPhase < 5 ? (
+                  <button
+                    type="button"
+                    onClick={handleNextPhase}
+                    className="sm:min-w-[220px] px-7 py-3.5 sm:py-4 rounded-full bg-[#ceff04] hover:bg-[#c2f200] text-[#1d1c2d] text-xs font-extrabold uppercase tracking-wider transition-all shadow-[0_10px_25px_-8px_rgba(206,255,4,0.65)] hover:-translate-y-0.5 active:scale-[0.98] flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Continuar</span>
+                    <i className="fas fa-arrow-right text-[11px]"></i>
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className={`sm:min-w-[250px] px-7 py-3.5 sm:py-4 rounded-full text-xs font-extrabold uppercase tracking-widest transition-all flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap ${
+                      isAllValid()
+                        ? 'bg-[#1d1c2d] hover:bg-black text-[#ceff04] shadow-lg hover:-translate-y-0.5 active:scale-[0.98]'
+                        : 'bg-slate-200 text-slate-500 hover:bg-slate-300'
+                    }`}
+                  >
+                    {loading ? (
+                      <>
+                        <i className="fas fa-sync-alt animate-spin"></i>
+                        <span>Protocolizando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <i className="fas fa-shield-halved"></i>
+                        <span>Protocolizar Pre-Registro</span>
+                      </>
+                    )}
+                  </button>
                 )}
               </div>
             </div>
           </form>
+
+          {/* Right Preview Card (Desktop XL+ subtle next step preview) */}
+          {nextPhaseMeta ? (
+            <button
+              type="button"
+              onClick={handleNextPhase}
+              className="hidden xl:flex flex-col items-center text-center xl:w-[196px] 2xl:w-[240px] shrink-0 bg-white/85 hover:bg-white backdrop-blur-sm rounded-[1.75rem] 2xl:rounded-[2rem] border border-slate-200/80 xl:p-5 2xl:p-6 shadow-sm opacity-70 hover:opacity-100 transition-all hover:translate-x-1 cursor-pointer"
+              title={`Siguiente: ${nextPhaseMeta.shortTitle}`}
+            >
+              <PhaseIllustration phase={nextPhaseMeta.id} compact />
+              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-3">
+                Siguiente Paso
+              </p>
+              <p className="text-xs 2xl:text-sm font-extrabold text-[#1d1c2d] mt-1 leading-snug">
+                {nextPhaseMeta.title}
+              </p>
+              <span className="mt-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold text-[#1d1c2d]">
+                <span>Continuar</span>
+                <i className="fas fa-arrow-right text-[10px]"></i>
+              </span>
+            </button>
+          ) : (
+            <div className="hidden xl:block xl:w-[196px] 2xl:w-[240px] shrink-0" aria-hidden="true" />
+          )}
         </div>
-      </div>
+      </main>
 
-      {/* Floating QR Quick Launcher Button */}
-      <button
-        id="floating-qr-btn"
-        type="button"
-        onClick={() => setShowQRModal(true)}
-        className="fixed bottom-6 right-6 z-40 bg-[#1d1c2d] hover:bg-black text-[#ceff04] p-3.5 md:p-4 rounded-full shadow-[0_10px_30px_rgba(0,0,0,0.3)] border-2 border-[#ceff04]/40 hover:scale-110 active:scale-95 transition-all flex items-center space-x-2 group cursor-pointer"
-        title="Ver Código QR de Registro"
-      >
-        <i className="fas fa-qrcode text-lg md:text-xl"></i>
-        <span className="text-[10px] font-black uppercase tracking-wider text-white hidden md:inline group-hover:inline">
-          QR Registro
-        </span>
-      </button>
-
-      <div className="mt-10 mb-20 text-center flex flex-col items-center space-y-3">
+      {/* Quiet Institutional Footer */}
+      <footer className="relative z-10 px-6 pb-5 pt-2 text-center flex flex-wrap items-center justify-center gap-3 text-[11px] font-medium text-slate-400">
+        <span>© {new Date().getFullYear()} Caishen Capital Group S.A.S. · Oficialía de Cumplimiento</span>
+        <span aria-hidden="true" className="hidden sm:inline">·</span>
         <button
           type="button"
           onClick={() => setShowQRModal(true)}
-          className="inline-flex items-center space-x-2 text-[10px] font-black uppercase tracking-wider text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-4 py-2 rounded-xl transition-all"
+          className="text-slate-500 hover:text-[#1d1c2d] font-semibold cursor-pointer inline-flex items-center gap-1.5"
         >
-          <i className="fas fa-qrcode text-slate-700"></i>
-          <span>Generar o Imprimir Código QR</span>
+          <i className="fas fa-qrcode text-[10px]"></i>
+          <span>Código QR</span>
         </button>
-        <p className="text-[8px] font-black text-slate-400 uppercase tracking-[0.6em]">
-          © 2026 CAISHEN CAPITAL GROUP S.A.S. | OFICIALÍA DE CUMPLIMIENTO
-        </p>
-      </div>
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          onClick={handleResetApp}
+          className="text-slate-500 hover:text-[#1d1c2d] font-semibold cursor-pointer"
+        >
+          Reiniciar formulario
+        </button>
+      </footer>
 
       <RegistrationQRModal
         isOpen={showQRModal}
         onClose={() => setShowQRModal(false)}
-        defaultUrl="https://registro.caishencapitalgroup.com/"
+        defaultUrl={REGISTRATION_URL}
         folioCode={formData.codigo_registro}
         title="Código QR de Registro"
         subtitle="Escanee con la cámara de su smartphone para diligenciar el pre-registro de inversionistas"
       />
+
+      {/* Push Validation Notification Toast */}
+      {pushAlert && (
+        <div
+          key={pushAlert.id}
+          role="alert"
+          aria-live="assertive"
+          className="fixed top-5 right-5 left-5 sm:left-auto sm:max-w-md z-[120] bg-[#1d1c2d] text-white rounded-2xl border border-[#ceff04]/60 shadow-2xl p-4 flex items-start gap-3.5 animate-header-switch"
+        >
+          <div className="w-9 h-9 rounded-xl bg-[#ceff04] text-[#1d1c2d] flex items-center justify-center shrink-0 mt-0.5">
+            <i className="fas fa-exclamation-triangle text-sm"></i>
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#ceff04]">
+              {pushAlert.title}
+            </p>
+            <p className="text-xs text-slate-200 leading-relaxed mt-1">
+              {pushAlert.message}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPushAlert(null)}
+            aria-label="Cerrar notificación"
+            className="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+          >
+            <i className="fas fa-times text-xs"></i>
+          </button>
+        </div>
+      )}
     </div>
   );
 };
